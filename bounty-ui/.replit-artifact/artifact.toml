@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/bounty-ui/"
+title = "Bug Bounty Scout"
+version = "1.0.0"
+id = "artifacts/bounty-ui"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/bounty-ui/" ]
+localPort = 20409
+
+[services.development]
+run = "pnpm --filter @workspace/bounty-ui run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/bounty-ui", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/bounty-ui/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20409"
+BASE_PATH = "/bounty-ui/"
