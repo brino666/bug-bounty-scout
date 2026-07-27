@@ -1,10 +1,19 @@
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
-import { useListPrograms, useAddProgram, useGetAnalyseStatus } from "@workspace/api-client-react";
+import {
+  useListPrograms,
+  useAddProgram,
+  useGetAnalyseStatus,
+  useListPendingPrograms,
+  useApproveProgram,
+  useRejectProgram,
+  useGetScoutStatus,
+  useRunScout,
+} from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Target, CheckCircle2, Loader2, ArrowRight } from "lucide-react";
+import { Plus, Target, CheckCircle2, Loader2, ArrowRight, Search, Check, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
@@ -21,6 +30,31 @@ export function Programs() {
       queryKey: ["analyseStatus"]
     }
   });
+
+  const { data: pendingPrograms, refetch: refetchPending } = useListPendingPrograms();
+  const { data: scoutStatus } = useGetScoutStatus({
+    query: { refetchInterval: 15000 }
+  });
+  const runScout = useRunScout();
+  const approveProgram = useApproveProgram();
+  const rejectProgram = useRejectProgram();
+
+  const handleApprove = async (id: number) => {
+    await approveProgram.mutateAsync({ id });
+    refetchPending();
+    setIsPolling(true);
+    setIsAddOpen(true);
+  };
+
+  const handleReject = async (id: number) => {
+    await rejectProgram.mutateAsync({ id });
+    refetchPending();
+  };
+
+  const handleScanNow = async () => {
+    await runScout.mutateAsync();
+    setTimeout(() => refetchPending(), 3000);
+  };
 
   useEffect(() => {
     if (isPolling && analyseStatus && !analyseStatus.running) {
@@ -53,10 +87,45 @@ export function Programs() {
           <h1 className="text-2xl font-bold tracking-tight">Programs</h1>
           <p className="text-sm text-muted-foreground font-mono">Tracked targets & scopes</p>
         </div>
-        <Button size="icon" onClick={() => setIsAddOpen(true)}>
-          <Plus className="h-5 w-5" />
-        </Button>
+        <div className="flex items-center gap-2">
+          {scoutStatus?.enabled && (
+            <Button variant="outline" size="sm" onClick={handleScanNow} disabled={runScout.isPending || scoutStatus.running}>
+              <Search className="h-4 w-4 mr-1.5" />
+              {scoutStatus.running ? "Scanning…" : "Scan for new programs"}
+            </Button>
+          )}
+          <Button size="icon" onClick={() => setIsAddOpen(true)}>
+            <Plus className="h-5 w-5" />
+          </Button>
+        </div>
       </header>
+
+      {pendingPrograms && pendingPrograms.length > 0 && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
+          <h2 className="text-sm font-semibold text-amber-500 flex items-center gap-2">
+            <Search className="h-4 w-4" />
+            {pendingPrograms.length} new program{pendingPrograms.length !== 1 ? "s" : ""} found — waiting for your approval
+          </h2>
+          <div className="space-y-2">
+            {pendingPrograms.map(p => (
+              <div key={p.id} className="flex items-center justify-between bg-background rounded-lg border p-3">
+                <div>
+                  <p className="font-medium">{p.name}</p>
+                  <p className="text-xs text-muted-foreground font-mono">{p.url}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={() => handleReject(p.id)} disabled={rejectProgram.isPending}>
+                    <X className="h-4 w-4 mr-1" /> Skip
+                  </Button>
+                  <Button size="sm" onClick={() => handleApprove(p.id)} disabled={approveProgram.isPending}>
+                    <Check className="h-4 w-4 mr-1" /> Approve
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="space-y-3">
